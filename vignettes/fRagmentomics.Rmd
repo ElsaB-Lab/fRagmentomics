@@ -227,6 +227,17 @@ cat("Dimensions of basic results:", dim(df_frag_basic), "\n")
 head(df_frag_basic)
 ```
 
+### Region Mode
+
+`run_fRagmentomics_region(region = bed_file, bam = bam_file)` analyzes BED regions without a FASTA file or mutation
+annotation. `fragment_selection = "any"` (default) selects by read overlap and favours long fragments when mates overlap;
+`"end"` requires an end inside the region and is size-neutral for fragments longer than the region; `"contained"`
+requires full containment, favouring short fragments and excluding those longer than the region. Set
+`deduplicate_regions = TRUE` to keep the largest base-pair overlap per fragment, retaining all ties. The integer
+`Nb_Regions_Overlapped` counts distinct `(Chromosome, Region_Id, Region_Start, Region_End)` tuples after selection and
+before deduplication, and is absent under `"contained"`. With `retain_fail_qc = TRUE`, rows with missing fragment
+coordinates remain for QC accounting, without satisfying selection or being ranked for deduplication.
+
 ### Advanced Workflow: Customizing the Analysis
 
 The `run_fRagmentomics_variant()` function can be customized for more specific use cases. In the example below, we will perform a more stringent analysis and request additional information in the output table.

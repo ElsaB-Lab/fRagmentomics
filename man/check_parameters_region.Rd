@@ -18,7 +18,9 @@ check_parameters_region(
   retain_fail_qc,
   output_path,
   verbose,
-  n_cores
+  n_cores,
+  fragment_selection = "any",
+  deduplicate_regions = FALSE
 )
 }
 \arguments{
@@ -56,6 +58,39 @@ extremity bases in the output.}
 \item{verbose}{Boolean. If set to TRUE, print all the warnings and the prints.}
 
 \item{n_cores}{Number of cores for parallel computation.}
+
+\item{fragment_selection}{A single string: \code{"any"} (default), \code{"end"}, or
+\code{"contained"}. Coordinates are 1-based, inclusive. With region width w,
+fragment length L, and mate read lengths r1 and r2:
+\itemize{
+\item \code{"any"}: selection is by READ overlap, not by whole-fragment
+overlap. When the two mates overlap each other (L <= r1 + r2, the
+usual case for cfDNA), they jointly span the whole fragment and the
+criterion is equivalent to whole-fragment overlap: \code{w + L - 1}
+admissible start positions, which grows with L and therefore favours
+long fragments. When the mates are disjoint (L > r1 + r2), the count
+becomes \verb{2w + r1 + r2 - 2}, independent of L.
+\item \code{"end"}: at least one of the bases at \code{Position_5p} or
+\code{Position_3p} must fall inside the region. The count is \verb{2w} when
+L > w, independent of L, hence size-neutral. When L <= w the count
+is \code{w + L - 1}, identical to whole-fragment overlap, so \code{"end"} and
+\code{"any"} retain the same fragments as soon as the fragment is shorter
+than the region. \code{"end"} is therefore never more permissive than
+\code{"any"}; it only differs for fragments longer than the region.
+\item \code{"contained"}: the whole fragment \verb{[Position_5p, Position_3p]}
+must lie inside the region. The count is \code{w - L + 1}, which shrinks
+with L and is zero as soon as L > w, so a region narrower than the
+fragment retains nothing.
+}}
+
+\item{deduplicate_regions}{A single non-missing logical value (default
+\code{FALSE}). After selection and aggregation, keep only the region(s) with
+the largest base-pair overlap for each fragment, computed as
+\code{max(0, min(Position_3p, Region_End) - max(Position_5p, Region_Start) + 1)}.
+All rows tied for the largest overlap are kept, including duplicate BED
+rows; ties are never broken arbitrarily. Rows with either fragment
+coordinate \code{NA} cannot be ranked and are always kept. Retained rows stay
+in their original order.}
 }
 \value{
 None. The function stops execution if error.

@@ -41,7 +41,7 @@ check_parameters <- function(
 #' @description Validates the user-provided parameters of
 #'   `run_fRagmentomics_region()` by reusing the existing parameter checkers.
 #'
-#' @inheritParams run_fRagmentomics_variant
+#' @inheritParams run_fRagmentomics_region
 #' @param region Path to a `.bed` or `.bed.gz` file.
 #'
 #' @return None. The function stops execution if error.
@@ -51,9 +51,18 @@ check_parameters_region <- function(
   region, bam, sample_id, neg_offset_mate_search,
   pos_offset_mate_search, flag_bam_list, report_bam_info,
   report_softclip, report_5p_3p_bases_fragment, remove_softclip,
-  retain_fail_qc, output_path, verbose, n_cores
+  retain_fail_qc, output_path, verbose, n_cores, fragment_selection = "any",
+  deduplicate_regions = FALSE
 ) {
   check_region_path(region)
+  if (!is.character(fragment_selection) || length(fragment_selection) != 1L ||
+    is.na(fragment_selection) || !fragment_selection %in% c("any", "end", "contained")) {
+    stop("fragment_selection must be a single string: 'any', 'end', or 'contained'.")
+  }
+  if (!is.logical(deduplicate_regions) || length(deduplicate_regions) != 1L ||
+    is.na(deduplicate_regions)) {
+    stop("deduplicate_regions must be a single non-missing logical value.")
+  }
   check_bam(bam, verbose)
   check_sample(sample_id)
   check_neg_offset_mate_search(neg_offset_mate_search)

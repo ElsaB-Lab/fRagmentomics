@@ -21,7 +21,9 @@ run_fRagmentomics_region(
   retain_fail_qc = FALSE,
   output_path = NA_character_,
   verbose = FALSE,
-  n_cores = 1
+  n_cores = 1,
+  fragment_selection = "any",
+  deduplicate_regions = FALSE
 )
 }
 \arguments{
@@ -61,11 +63,52 @@ extremity bases in the output.}
 \item{verbose}{Boolean. If set to TRUE, print all the warnings and the prints.}
 
 \item{n_cores}{Number of cores for parallel computation.}
+
+\item{fragment_selection}{A single string: \code{"any"} (default), \code{"end"}, or
+\code{"contained"}. Coordinates are 1-based, inclusive. With region width w,
+fragment length L, and mate read lengths r1 and r2:
+\itemize{
+\item \code{"any"}: selection is by READ overlap, not by whole-fragment
+overlap. When the two mates overlap each other (L <= r1 + r2, the
+usual case for cfDNA), they jointly span the whole fragment and the
+criterion is equivalent to whole-fragment overlap: \code{w + L - 1}
+admissible start positions, which grows with L and therefore favours
+long fragments. When the mates are disjoint (L > r1 + r2), the count
+becomes \verb{2w + r1 + r2 - 2}, independent of L.
+\item \code{"end"}: at least one of the bases at \code{Position_5p} or
+\code{Position_3p} must fall inside the region. The count is \verb{2w} when
+L > w, independent of L, hence size-neutral. When L <= w the count
+is \code{w + L - 1}, identical to whole-fragment overlap, so \code{"end"} and
+\code{"any"} retain the same fragments as soon as the fragment is shorter
+than the region. \code{"end"} is therefore never more permissive than
+\code{"any"}; it only differs for fragments longer than the region.
+\item \code{"contained"}: the whole fragment \verb{[Position_5p, Position_3p]}
+must lie inside the region. The count is \code{w - L + 1}, which shrinks
+with L and is zero as soon as L > w, so a region narrower than the
+fragment retains nothing.
+}}
+
+\item{deduplicate_regions}{A single non-missing logical value (default
+\code{FALSE}). After selection and aggregation, keep only the region(s) with
+the largest base-pair overlap for each fragment, computed as
+\code{max(0, min(Position_3p, Region_End) - max(Position_5p, Region_Start) + 1)}.
+All rows tied for the largest overlap are kept, including duplicate BED
+rows; ties are never broken arbitrarily. Rows with either fragment
+coordinate \code{NA} cannot be ranked and are always kept. Retained rows stay
+in their original order.}
 }
 \value{
 A \code{DataFrame} (S4Vectors) containing extracted fragment-level
 information, or \code{NULL} when \code{output_path} is provided and the table is
-written to disk.
+written to disk. For \code{fragment_selection = "any"} or \code{"end"}, the final
+column \code{Nb_Regions_Overlapped} is an integer counting distinct regions
+AFTER fragment selection and BEFORE deduplication: the count is over the
+regions present in the output, all of which overlap the fragment by
+construction. Region identity is the tuple \verb{(Chromosome, Region_Id, Region_Start, Region_End)}: identical coordinates and names count once;
+identical coordinates with different names count as distinct regions.
+Retained unevaluable QC rows contribute their reported regions to this
+count, using the read overlap established by the BAM query. This column
+is absent for \code{fragment_selection = "contained"}.
 }
 \description{
 End-to-end pipeline for extracting fragment-level features from a BED file
@@ -83,17 +126,12 @@ A heuristic warning lists all regions wider than 10000 bp. Wide regions are
 not rejected: the threshold is only a signal that the output may aggregate
 fragments with less specific coordinates.
 
-Fragment selection is based on overlap with the region: a fragment is
-reported as soon as one of its reads shares at least one base with the
-region. This convention is size-dependent, because for a fixed region width
-longer fragments are more likely to overlap the region. The fragment size
-distribution of a region is therefore enriched in long fragments compared
-with the fragments originating from that locus, and the strength of this
-enrichment depends on the region width. Size distributions should be
-compared between regions of comparable width, or the selection criterion
-should be changed (requiring a fragment end to fall inside the region is
-size-neutral, while requiring full containment favours short fragments). A
-fragment overlapping several regions is reported once per region.
+Selection is applied to the extracted fragment coordinates, without extra
+BAM queries. With \code{retain_fail_qc = TRUE}, rows with \code{NA} in either
+\code{Position_5p} or \code{Position_3p} are retained for QC accounting under every
+mode; they are unevaluable and never treated as satisfying the selection
+criterion. If selection removes every row, an empty table is returned.
+Fragments are identified by \code{Fragment_Id} (the BAM QNAME).
 }
 \examples{
 # --- 1. Locate Example Files ---

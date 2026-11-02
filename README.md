@@ -430,30 +430,30 @@ output is a dataframe with one line per fragment and the following headers:
 The region mode (`run_fRagmentomics_region()`) returns the same fragment and alignment features without any mutation
 information. Columns are ordered as follows:
 
-| Column                                                                           | Description                                                          |
-| :------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
-| `Sample_Id`                                                                      | User-provided sample identifier.                                     |
-| `Chromosome`                                                                     | Chromosome of the region.                                            |
-| `Region_Id`                                                                      | Region name from the BED 4th column, or `chrom:start-end` (1-based). |
-| `Region_Start`                                                                   | Region start, 1-based inclusive.                                     |
-| `Region_End`                                                                     | Region end, 1-based inclusive.                                       |
-| `Region_Width`                                                                   | Region width in base pairs.                                          |
-| `Fragment_Id`                                                                    | The read name (QNAME) that uniquely identifies the DNA fragment.     |
-| `Fragment_QC`                                                                    | Quality control status.                                              |
-| `Fragment_Size`                                                                  | The size of the DNA fragment.                                        |
-| `Position_5p` / `Position_3p`                                                    | 1-based leftmost/rightmost mapping positions of the fragment reads.  |
-| `POS_*`, `FLAG_*`, `MAPQ_*`, `CIGAR_*`, `TLEN` (if `report_bam_info` = TRUE)     | BAM information for the 5' and 3' reads.                             |
-| `Fragment_Bases_5p` / `Fragment_Bases_3p` (if `report_5p_3p_bases_fragment` > 0) | The first/last `n` bases of the fragment.                            |
-| `Fragment_Basqs_5p` / `Fragment_Basqs_3p` (if `report_5p_3p_bases_fragment` > 0) | The first/last `n` base qualities of the fragment.                   |
-| `Nb_Fragment_Bases_Softclip_5p` / `_3p` (if `report_softclip` = TRUE)            | Number of soft-clipped bases at the fragment ends.                   |
+| Column                                                                           | Description                                                                                                                                      |
+| :------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Sample_Id`                                                                      | User-provided sample identifier.                                                                                                                 |
+| `Chromosome`                                                                     | Chromosome of the region.                                                                                                                        |
+| `Region_Id`                                                                      | Region name from the BED 4th column, or `chrom:start-end` (1-based).                                                                             |
+| `Region_Start`                                                                   | Region start, 1-based inclusive.                                                                                                                 |
+| `Region_End`                                                                     | Region end, 1-based inclusive.                                                                                                                   |
+| `Region_Width`                                                                   | Region width in base pairs.                                                                                                                      |
+| `Fragment_Id`                                                                    | The read name (QNAME) that uniquely identifies the DNA fragment.                                                                                 |
+| `Fragment_QC`                                                                    | Quality control status.                                                                                                                          |
+| `Fragment_Size`                                                                  | The size of the DNA fragment.                                                                                                                    |
+| `Position_5p` / `Position_3p`                                                    | 1-based leftmost/rightmost mapping positions of the fragment reads.                                                                              |
+| `POS_*`, `FLAG_*`, `MAPQ_*`, `CIGAR_*`, `TLEN` (if `report_bam_info` = TRUE)     | BAM information for the 5' and 3' reads.                                                                                                         |
+| `Fragment_Bases_5p` / `Fragment_Bases_3p` (if `report_5p_3p_bases_fragment` > 0) | The first/last `n` bases of the fragment.                                                                                                        |
+| `Fragment_Basqs_5p` / `Fragment_Basqs_3p` (if `report_5p_3p_bases_fragment` > 0) | The first/last `n` base qualities of the fragment.                                                                                               |
+| `Nb_Fragment_Bases_Softclip_5p` / `_3p` (if `report_softclip` = TRUE)            | Number of soft-clipped bases at the fragment ends.                                                                                               |
+| `Nb_Regions_Overlapped` (unless `fragment_selection = "contained"`)              | Integer count of distinct regions after selection, before deduplication; region identity is `(Chromosome, Region_Id, Region_Start, Region_End)`. |
 
-**Note on fragment selection.** A fragment is reported as soon as one of its reads shares at least one base with the
-region. This overlap rule is size-dependent: for a fixed region width, longer fragments are more likely to overlap the
-region, so the size distribution of a region is enriched in long fragments compared with the fragments originating from
-that locus, and the strength of this enrichment depends on the region width. Compare size distributions between regions
-of comparable width, or change the selection criterion (requiring a fragment end to fall inside the region is
-size-neutral, while requiring full containment favours short fragments). A fragment overlapping several regions is
-reported once per region.
+**Fragment selection.** `fragment_selection = "any"` (default) selects by read overlap and favours long fragments when
+mates overlap; `"end"` requires at least one fragment end inside the region and is size-neutral when the fragment is
+longer than the region; `"contained"` requires full containment and favours short fragments (none longer than the region
+are retained). Set `deduplicate_regions = TRUE` to retain only rows with the largest base-pair overlap per fragment,
+keeping all ties. With `retain_fail_qc = TRUE`, rows with missing fragment coordinates survive selection and deduplication
+for QC accounting without satisfying the selection criterion.
 
 ---
 

@@ -5,6 +5,7 @@
 ### NEW FEATURES
 
 - **Region mode**: New `run_fRagmentomics_region()` entry point that analyzes fragments overlapping genomic regions from a BED file (`.bed` or `.bed.gz`). It returns the fragmentomic features without mutation status or VAF columns and does not require a FASTA file.
+- **Region selection**: Add `fragment_selection` (`"any"`, `"end"`, or `"contained"`), optional largest-overlap deduplication that retains ties and unevaluable QC rows, and `Nb_Regions_Overlapped` counts after selection and before deduplication (absent under `"contained"`).
 
 ### OTHER CHANGES
 
