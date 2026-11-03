@@ -83,3 +83,46 @@ test_that("read_bed reports invalid inputs with explicit errors", {
   writeLines(c("# only comments", "track name=x"), bed_path)
   expect_error(read_bed(bed_path), "No valid region")
 })
+
+test_that("read_bed honours declared 1-based inclusive coordinates and fallback names", {
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines(c("chr1\t100\t200\tnamed", "chr2\t10\t20", "chr3\t1\t2\t"), bed_path)
+
+  regions <- read_bed(bed_path, bed_is_one_based = TRUE)
+  expect_identical(regions$start, c(100L, 10L, 1L))
+  expect_identical(regions$end, c(200L, 20L, 2L))
+  expect_identical(regions$width, c(101L, 11L, 2L))
+  expect_identical(regions$region_id, c("named", "chr2:10-20", "chr3:1-2"))
+  expect_identical(read_bed(bed_path), read_bed(bed_path, bed_is_one_based = FALSE))
+})
+
+test_that("read_bed rejects contradictory 1-based starts and preserves coordinate checks", {
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines("chr1\t0\t10", bed_path)
+  expect_error(read_bed(bed_path, bed_is_one_based = TRUE), "start.*at least 1.*bed_is_one_based")
+  expect_identical(read_bed(bed_path)$start, 1L)
+
+  writeLines("chr1\t-1\t10", bed_path)
+  expect_error(read_bed(bed_path, bed_is_one_based = TRUE), "start.*non-negative")
+  writeLines("chr1\t10\t10", bed_path)
+  single_base <- read_bed(bed_path, bed_is_one_based = TRUE)
+  expect_identical(single_base$start, 10L)
+  expect_identical(single_base$width, 1L)
+  expect_error(read_bed(bed_path), "end.*greater than.*start")
+  writeLines("chr1\t11\t10", bed_path)
+  expect_error(read_bed(bed_path, bed_is_one_based = TRUE), "end.*greater than or equal to.*start")
+})
+
+test_that("read_bed validates the declared coordinate convention", {
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines("chr1\t100\t200", bed_path)
+  for (invalid in list(NA, NULL, logical(), c(TRUE, FALSE), 1L, "TRUE")) {
+    expect_error(
+      read_bed(bed_path, bed_is_one_based = invalid),
+      "bed_is_one_based.*single non-missing logical"
+    )
+  }
+})

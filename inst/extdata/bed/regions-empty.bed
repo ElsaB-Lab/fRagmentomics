@@ -1,0 +1,6 @@
+# Positive control: 10 bp of READ_01612, the only fragment extending beyond 11160.
+chr7	11209	11219	covered
+# Starts at 11220, beyond the maximum aligned read end in the example BAM (11219).
+chr7	11219	11229	empty_first
+# Also beyond every aligned read: both empty identifiers belong in one warning.
+chr7	11229	11239	empty_second

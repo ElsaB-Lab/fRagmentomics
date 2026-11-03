@@ -10,7 +10,12 @@
 #' For each region, the function queries the BAM file, retrieves complete
 #' fragments with at least one read overlapping the region, and processes each
 #' fragment in parallel. Results from all regions are aggregated into a single
-#' data frame. Regions without any overlapping read are skipped with a warning.
+#' data frame. Regions without any covering read are skipped, with a single
+#' warning after the loop reporting the number of skipped BED rows and their
+#' identifiers in input order (the first ten followed by `...` if there are
+#' more). Repeated BED rows are counted separately in this warning. Regions
+#' emptied only by fragment selection are not considered skipped. If every
+#' region lacks covering reads, the warning precedes the empty-output error.
 #'
 #' A heuristic warning lists all regions wider than 10000 bp. Wide regions are
 #' not rejected: the threshold is only a signal that the output may aggregate
@@ -24,9 +29,16 @@
 #' Fragments are identified by `Fragment_Id` (the BAM QNAME).
 #'
 #' @inheritParams run_fRagmentomics_variant
-#' @param region Path to a `.bed` or `.bed.gz` file. BED coordinates are
-#'   0-based and half-open; they are converted internally to 1-based inclusive
-#'   coordinates.
+#' @param region Path to a `.bed` or `.bed.gz` file. The coordinate convention
+#'   is declared with `bed_is_one_based`; output is always 1-based inclusive.
+#' @param bed_is_one_based A single non-missing logical value. `FALSE`
+#'   (default) declares standard 0-based, half-open BED coordinates, converted
+#'   by adding 1 to each start and leaving each end unchanged. `TRUE` declares
+#'   1-based inclusive input, used unchanged; starts must be at least 1.
+#'   With the default, a 1-based file is silently shifted by one base at every
+#'   region start (end coordinates are unchanged). No automatic detection is
+#'   attempted. With `FALSE`, `end` must be greater than `start`; with `TRUE`,
+#'   `end` must be at least `start`.
 #' @param fragment_selection A single string: `"any"` (default), `"end"`, or
 #'   `"contained"`. Coordinates are 1-based, inclusive. With region width w,
 #'   fragment length L, and mate read lengths r1 and r2:
@@ -112,7 +124,7 @@ run_fRagmentomics_region <- function(
   report_bam_info = FALSE, report_softclip = FALSE, report_5p_3p_bases_fragment = 5,
   remove_softclip = FALSE, retain_fail_qc = FALSE, output_path = NA_character_,
   verbose = FALSE, n_cores = 1, fragment_selection = "any",
-  deduplicate_regions = FALSE
+  deduplicate_regions = FALSE, bed_is_one_based = FALSE
 ) {
   neg_offset_mate_search <- as.integer(neg_offset_mate_search)
   pos_offset_mate_search <- as.integer(pos_offset_mate_search)
@@ -123,10 +135,11 @@ run_fRagmentomics_region <- function(
     region, bam, sample_id, neg_offset_mate_search, pos_offset_mate_search,
     flag_bam_list, report_bam_info, report_softclip,
     report_5p_3p_bases_fragment, remove_softclip, retain_fail_qc,
-    output_path, verbose, n_cores, fragment_selection, deduplicate_regions
+    output_path, verbose, n_cores, fragment_selection, deduplicate_regions,
+    bed_is_one_based
   )
 
-  df_regions <- read_bed(region)
+  df_regions <- read_bed(region, bed_is_one_based = bed_is_one_based)
 
   wide_regions <- df_regions$region_id[df_regions$width > 10000]
   if (length(wide_regions) > 0) {
@@ -153,6 +166,7 @@ run_fRagmentomics_region <- function(
   }
 
   results_list <- vector("list", nrow(df_regions))
+  skipped_regions <- character()
 
   for (i in seq_len(nrow(df_regions))) {
     chr_region <- df_regions$chrom[i]
@@ -173,10 +187,7 @@ run_fRagmentomics_region <- function(
     )
 
     if (is.null(df_sam)) {
-      warning(sprintf(
-        "No read covers the region of interest for the region %s. Skipping.",
-        region_id
-      ), immediate. = TRUE, call. = FALSE)
+      skipped_regions <- c(skipped_regions, region_id)
       next
     }
 
@@ -229,6 +240,17 @@ run_fRagmentomics_region <- function(
       use.names = TRUE,
       fill = TRUE
     )
+  }
+
+  if (length(skipped_regions) > 0L) {
+    skipped_labels <- utils::head(skipped_regions, 10L)
+    if (length(skipped_regions) > 10L) {
+      skipped_labels <- c(skipped_labels, "...")
+    }
+    warning(sprintf(
+      "Skipped %d region(s) with no covering read: %s",
+      length(skipped_regions), paste(skipped_labels, collapse = ", ")
+    ), call. = FALSE)
   }
 
   df_fragments_info_final <- data.table::rbindlist(

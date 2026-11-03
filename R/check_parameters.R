@@ -52,7 +52,7 @@ check_parameters_region <- function(
   pos_offset_mate_search, flag_bam_list, report_bam_info,
   report_softclip, report_5p_3p_bases_fragment, remove_softclip,
   retain_fail_qc, output_path, verbose, n_cores, fragment_selection = "any",
-  deduplicate_regions = FALSE
+  deduplicate_regions = FALSE, bed_is_one_based = FALSE
 ) {
   check_region_path(region)
   if (!is.character(fragment_selection) || length(fragment_selection) != 1L ||
@@ -63,6 +63,7 @@ check_parameters_region <- function(
     is.na(deduplicate_regions)) {
     stop("deduplicate_regions must be a single non-missing logical value.")
   }
+  check_bed_is_one_based(bed_is_one_based)
   check_bam(bam, verbose)
   check_sample(sample_id)
   check_neg_offset_mate_search(neg_offset_mate_search)
@@ -76,6 +77,17 @@ check_parameters_region <- function(
   check_output_path(output_path)
   check_verbose(verbose)
   check_n_cores(n_cores)
+}
+
+#' Check the declared BED coordinate convention
+#'
+#' @inheritParams run_fRagmentomics_region
+#' @noRd
+check_bed_is_one_based <- function(bed_is_one_based) {
+  if (!is.logical(bed_is_one_based) || length(bed_is_one_based) != 1L ||
+    is.na(bed_is_one_based)) {
+    stop("bed_is_one_based must be a single non-missing logical value.")
+  }
 }
 
 #' Check if the region file exists

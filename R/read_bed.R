@@ -5,10 +5,13 @@
 #' the 1-based, fully-closed convention used by BAM files.
 #'
 #' @details
-#' BED files use **0-based, half-open** coordinates: the first base of a region
-#' is `start`, while `end` is the position just after the last base. This
-#' function converts them to **1-based, inclusive** coordinates with
-#' `start = start + 1`, `end = end`, and `width = end - start + 1`.
+#' By default, BED coordinates are interpreted as **0-based, half-open** and
+#' converted to **1-based, inclusive** with `start = start + 1`, `end = end`,
+#' and `width = end - start + 1`. With `bed_is_one_based = TRUE`, both input
+#' coordinates are used unchanged. With `bed_is_one_based = FALSE`, `end` must
+#' be strictly greater than `start`. With `TRUE`, `end` must be at least
+#' `start`, so a single-base interval (`start = end`) is valid, and `start` must
+#' be at least 1.
 #'
 #' The first three columns must be `chrom`, `start`, and `end`. An optional
 #' fourth column provides the region name; when it is absent or empty,
@@ -16,12 +19,14 @@
 #' lines, lines starting with `#`, and `track`/`browser` lines are ignored.
 #'
 #' @param region_path Path to a `.bed` or `.bed.gz` file.
+#' @inheritParams run_fRagmentomics_region
 #'
 #' @return A `data.frame` with columns `region_id`, `chrom`, `start`, `end`, and
 #'   `width`, using 1-based inclusive coordinates.
 #'
 #' @keywords internal
-read_bed <- function(region_path) {
+read_bed <- function(region_path, bed_is_one_based = FALSE) {
+  check_bed_is_one_based(bed_is_one_based)
   if (length(region_path) != 1 || !is.character(region_path)) {
     stop("region_path must be a single character string.")
   }
@@ -61,23 +66,33 @@ read_bed <- function(region_path) {
       ))
     }
 
-    start_0 <- suppressWarnings(as.integer(fields[2]))
-    end_0 <- suppressWarnings(as.integer(fields[3]))
-    if (is.na(start_0)) {
+    start_bed <- suppressWarnings(as.integer(fields[2]))
+    end_bed <- suppressWarnings(as.integer(fields[3]))
+    if (is.na(start_bed)) {
       stop(sprintf("Line %d: 'start' must be an integer.", i))
     }
-    if (is.na(end_0)) {
+    if (is.na(end_bed)) {
       stop(sprintf("Line %d: 'end' must be an integer.", i))
     }
-    if (start_0 < 0) {
+    if (start_bed < 0) {
       stop(sprintf("Line %d: 'start' must be non-negative.", i))
     }
-    if (end_0 <= start_0) {
-      stop(sprintf("Line %d: 'end' must be greater than 'start'.", i))
+    if (bed_is_one_based && start_bed == 0L) {
+      stop(sprintf("Line %d: 'start' must be at least 1 when bed_is_one_based = TRUE.", i))
+    }
+    if (if (bed_is_one_based) end_bed < start_bed else end_bed <= start_bed) {
+      stop(sprintf(
+        if (bed_is_one_based) {
+          "Line %d: 'end' must be greater than or equal to 'start' when bed_is_one_based = TRUE."
+        } else {
+          "Line %d: 'end' must be greater than 'start'."
+        },
+        i
+      ))
     }
 
-    region_start <- start_0 + 1L
-    region_end <- end_0
+    region_start <- if (bed_is_one_based) start_bed else start_bed + 1L
+    region_end <- end_bed
     region_name <- if (length(fields) >= 4) trimws(fields[4]) else ""
     if (!nzchar(region_name)) {
       region_name <- paste0(fields[1], ":", region_start, "-", region_end)

@@ -1,7 +1,7 @@
-setup_region_test_files <- function() {
+setup_region_test_files <- function(region_file = "exemple-regions.bed") {
   list(
     region = system.file(
-      "extdata/bed", "exemple-regions.bed",
+      "extdata/bed", region_file,
       package = "fRagmentomics"
     ),
     bam = system.file(
@@ -136,12 +136,12 @@ test_that("Region run warns and skips a region without reads", {
       bam = files$bam,
       n_cores = 1L
     ),
-    "No read covers the region"
+    "Skipped 1 region.*no covering read.*empty-region"
   )
   expect_gt(nrow(res), 0)
 })
 
-test_that("Default region output preserves every legacy value and row order", {
+test_that("Default region output preserves every value, column and row order from e91574f", {
   files <- setup_region_test_files()
   res <- run_fRagmentomics_region(files$region, files$bam)
 
@@ -151,16 +151,15 @@ test_that("Default region output preserves every legacy value and row order", {
   expect_identical(sum(res$Nb_Regions_Overlapped == 1L), 4033L)
   expect_identical(sum(res$Nb_Regions_Overlapped == 2L), 126L)
 
-  # Frozen before this change: covers all legacy columns, values and row order.
-  legacy_path <- tempfile(fileext = ".tsv")
-  on.exit(unlink(legacy_path), add = TRUE)
-  legacy <- as.data.frame(res)[, setdiff(names(res), "Nb_Regions_Overlapped")]
-  legacy_connection <- file(legacy_path, "wb") # Keep line endings portable.
-  utils::write.table(legacy, legacy_connection, sep = "\t", quote = TRUE, row.names = FALSE)
-  close(legacy_connection)
+  # Frozen at e91574f: covers every column, value and row position.
+  baseline_path <- tempfile(fileext = ".tsv")
+  on.exit(unlink(baseline_path), add = TRUE)
+  baseline_connection <- file(baseline_path, "wb") # Keep line endings portable.
+  utils::write.table(as.data.frame(res), baseline_connection, sep = "\t", quote = TRUE, row.names = FALSE)
+  close(baseline_connection)
   expect_identical(
-    unname(tools::md5sum(legacy_path)),
-    "799a112d1e55dd51197a90678a2f27fc"
+    unname(tools::md5sum(baseline_path)),
+    "3e3639cc6242a294df3f2ce6fdf1dac2"
   )
 })
 
@@ -300,4 +299,156 @@ test_that("Region selection and deduplication arguments are validated", {
       "deduplicate_regions.*single.*logical"
     )
   }
+})
+
+test_that("Region runs pass the declared BED convention through to coordinates", {
+  files <- setup_region_test_files()
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines("chr7\t11209\t11219", bed_path)
+  one_based <- run_fRagmentomics_region(bed_path, files$bam, bed_is_one_based = TRUE)
+  zero_based <- run_fRagmentomics_region(bed_path, files$bam, bed_is_one_based = FALSE)
+
+  expect_identical(one_based$Fragment_Id, "READ_01612")
+  expect_identical(one_based$Region_Start, 11209L)
+  expect_identical(one_based$Region_End, 11219L)
+  expect_identical(one_based$Region_Width, 11L)
+  expect_identical(one_based$Region_Id, "chr7:11209-11219")
+  expect_identical(zero_based$Region_Start, 11210L)
+  expect_identical(zero_based$Region_Width, 10L)
+  expect_identical(zero_based$Region_Id, "chr7:11210-11219")
+  expect_identical(one_based$Nb_Regions_Overlapped, 1L)
+
+  for (invalid in list(NA, NULL, logical(), c(TRUE, FALSE), 1L, "TRUE")) {
+    expect_error(
+      run_fRagmentomics_region(bed_path, files$bam, bed_is_one_based = invalid),
+      "bed_is_one_based.*single non-missing logical"
+    )
+  }
+})
+
+test_that("Small region fixtures are anchored to the existing BAM tail", {
+  files <- setup_region_test_files()
+  reads <- Rsamtools::scanBam(files$bam, param = Rsamtools::ScanBamParam(
+    which = GenomicRanges::GRanges("chr7", IRanges::IRanges(11200L, 11219L)),
+    what = c("qname", "pos", "cigar")
+  ))[[1]]
+  expect_identical(reads$qname, rep("READ_01612", 2L))
+  expect_identical(reads$pos, c(11063L, 11076L))
+  expect_identical(reads$cigar, rep("144M", 2L))
+  expect_identical(max(reads$pos + 144L - 1L) - min(reads$pos) + 1L, 157L)
+})
+
+test_that("Overlapping fixture regions duplicate the fragment and rank unequal overlaps", {
+  files <- setup_region_test_files("regions-overlapping.bed")
+  res <- run_fRagmentomics_region(files$region, files$bam)
+  expect_identical(nrow(res), 2L)
+  expect_identical(res$Fragment_Id, rep("READ_01612", 2L))
+  expect_identical(res$Region_Id, c("overlap_left", "overlap_right"))
+  expect_identical(res$Nb_Regions_Overlapped, c(2L, 2L))
+
+  deduplicated <- run_fRagmentomics_region(files$region, files$bam, deduplicate_regions = TRUE)
+  expect_identical(nrow(deduplicated), 1L)
+  expect_identical(deduplicated$Region_Id, "overlap_left") # 15 bp versus 10 bp.
+  expect_identical(deduplicated$Nb_Regions_Overlapped, 2L)
+
+  ends <- run_fRagmentomics_region(files$region, files$bam, fragment_selection = "end")
+  expect_identical(nrow(ends), 1L)
+  expect_identical(ends$Region_Id, "overlap_right")
+  expect_identical(ends$Nb_Regions_Overlapped, 1L)
+})
+
+test_that("Adjacent fixture regions share a fragment across their boundary", {
+  files <- setup_region_test_files("regions-adjacent.bed")
+  res <- run_fRagmentomics_region(files$region, files$bam)
+  expect_identical(nrow(res), 2L)
+  expect_identical(res$Fragment_Id, rep("READ_01612", 2L))
+  expect_identical(res$Region_Id, c("adjacent_left", "adjacent_right"))
+  expect_identical(res$Nb_Regions_Overlapped, c(2L, 2L))
+  expect_identical(res$Region_Start[2L] - res$Region_End[1L], 1L)
+
+  deduplicated <- run_fRagmentomics_region(files$region, files$bam, deduplicate_regions = TRUE)
+  expect_identical(nrow(deduplicated), 1L)
+  expect_identical(deduplicated$Region_Id, "adjacent_right") # 11 bp versus 9 bp.
+  expect_identical(deduplicated$Nb_Regions_Overlapped, 2L)
+})
+
+test_that("Narrow fixture regions exclude the existing fragment under containment", {
+  files <- setup_region_test_files("regions-narrow.bed")
+  res <- run_fRagmentomics_region(files$region, files$bam)
+  expect_identical(nrow(res), 1L)
+  expect_identical(res$Fragment_Id, "READ_01612")
+  expect_identical(res$Region_Width, 10L)
+  expect_identical(res$Fragment_Size, 157L)
+  expect_identical(res$Nb_Regions_Overlapped, 1L)
+  deduplicated <- run_fRagmentomics_region(files$region, files$bam, deduplicate_regions = TRUE)
+  expect_identical(nrow(deduplicated), 1L)
+  expect_identical(deduplicated$Region_Id, "narrow")
+  expect_identical(deduplicated$Nb_Regions_Overlapped, 1L)
+
+  for (deduplicate in c(FALSE, TRUE)) {
+    contained <- run_fRagmentomics_region(files$region, files$bam,
+      fragment_selection = "contained", deduplicate_regions = deduplicate
+    )
+    expect_identical(nrow(contained), 0L)
+    expect_identical(contained$Region_Id, character())
+    expect_false("Nb_Regions_Overlapped" %in% names(contained))
+  }
+})
+
+test_that("Empty fixture regions produce exactly one warning naming both skipped regions", {
+  files <- setup_region_test_files("regions-empty.bed")
+  for (deduplicate in c(FALSE, TRUE)) {
+    warnings <- testthat::capture_warnings(
+      res <- run_fRagmentomics_region(files$region, files$bam, deduplicate_regions = deduplicate)
+    )
+    expect_length(warnings, 1L)
+    expect_match(warnings, "Skipped 2 region.*no covering read.*empty_first, empty_second")
+    expect_identical(nrow(res), 1L)
+    expect_identical(res$Fragment_Id, "READ_01612")
+    expect_identical(res$Region_Id, "covered")
+    expect_identical(res$Nb_Regions_Overlapped, 1L)
+  }
+})
+
+test_that("Equal-overlap fixture regions retain both rows after deduplication", {
+  files <- setup_region_test_files("regions-tied.bed")
+  res <- run_fRagmentomics_region(files$region, files$bam)
+  expect_identical(nrow(res), 2L)
+  expect_identical(res$Fragment_Id, rep("READ_01612", 2L))
+  expect_identical(res$Nb_Regions_Overlapped, c(2L, 2L))
+
+  deduplicated <- run_fRagmentomics_region(files$region, files$bam, deduplicate_regions = TRUE)
+  expect_identical(nrow(deduplicated), 2L)
+  expect_identical(deduplicated$Region_Id, c("tie_left", "tie_right"))
+  expect_identical(deduplicated$Nb_Regions_Overlapped, c(2L, 2L))
+  expect_identical(deduplicated, res)
+})
+
+test_that("Skipped-region warnings truncate identifiers after the first ten", {
+  files <- setup_region_test_files("regions-narrow.bed")
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines(c(readLines(files$region), sprintf(
+    "chr7\t%d\t%d\tempty_%02d", 11219L + 10L * (0:11), 11229L + 10L * (0:11), 1:12
+  )), bed_path)
+  warnings <- testthat::capture_warnings(res <- run_fRagmentomics_region(bed_path, files$bam))
+  expect_length(warnings, 1L)
+  expect_match(warnings, "Skipped 12 region")
+  expect_match(warnings, paste(sprintf("empty_%02d", 1:10), collapse = ", "))
+  expect_match(warnings, "empty_10, \\.\\.\\.$")
+  expect_false(grepl("empty_11|empty_12", warnings))
+  expect_identical(nrow(res), 1L)
+})
+
+test_that("An all-empty panel warns once before the existing empty-output error", {
+  files <- setup_region_test_files()
+  bed_path <- tempfile(fileext = ".bed")
+  on.exit(unlink(bed_path), add = TRUE)
+  writeLines(c("chr7\t11219\t11229\tempty_first", "chr7\t11229\t11239\tempty_second"), bed_path)
+  warnings <- testthat::capture_warnings(expect_error(
+    run_fRagmentomics_region(bed_path, files$bam), "final fRagmentomic dataframe is empty"
+  ))
+  expect_length(warnings, 1L)
+  expect_match(warnings, "Skipped 2 region.*empty_first, empty_second")
 })

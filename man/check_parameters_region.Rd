@@ -20,7 +20,8 @@ check_parameters_region(
   verbose,
   n_cores,
   fragment_selection = "any",
-  deduplicate_regions = FALSE
+  deduplicate_regions = FALSE,
+  bed_is_one_based = FALSE
 )
 }
 \arguments{
@@ -91,6 +92,15 @@ All rows tied for the largest overlap are kept, including duplicate BED
 rows; ties are never broken arbitrarily. Rows with either fragment
 coordinate \code{NA} cannot be ranked and are always kept. Retained rows stay
 in their original order.}
+
+\item{bed_is_one_based}{A single non-missing logical value. \code{FALSE}
+(default) declares standard 0-based, half-open BED coordinates, converted
+by adding 1 to each start and leaving each end unchanged. \code{TRUE} declares
+1-based inclusive input, used unchanged; starts must be at least 1.
+With the default, a 1-based file is silently shifted by one base at every
+region start (end coordinates are unchanged). No automatic detection is
+attempted. With \code{FALSE}, \code{end} must be greater than \code{start}; with \code{TRUE},
+\code{end} must be at least \code{start}.}
 }
 \value{
 None. The function stops execution if error.

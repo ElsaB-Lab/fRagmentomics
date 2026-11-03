@@ -4,10 +4,19 @@
 \alias{read_bed}
 \title{Read genomic regions from a BED file}
 \usage{
-read_bed(region_path)
+read_bed(region_path, bed_is_one_based = FALSE)
 }
 \arguments{
 \item{region_path}{Path to a \code{.bed} or \code{.bed.gz} file.}
+
+\item{bed_is_one_based}{A single non-missing logical value. \code{FALSE}
+(default) declares standard 0-based, half-open BED coordinates, converted
+by adding 1 to each start and leaving each end unchanged. \code{TRUE} declares
+1-based inclusive input, used unchanged; starts must be at least 1.
+With the default, a 1-based file is silently shifted by one base at every
+region start (end coordinates are unchanged). No automatic detection is
+attempted. With \code{FALSE}, \code{end} must be greater than \code{start}; with \code{TRUE},
+\code{end} must be at least \code{start}.}
 }
 \value{
 A \code{data.frame} with columns \code{region_id}, \code{chrom}, \code{start}, \code{end}, and
@@ -18,10 +27,13 @@ Reads a BED file containing genomic regions and converts its coordinates to
 the 1-based, fully-closed convention used by BAM files.
 }
 \details{
-BED files use \strong{0-based, half-open} coordinates: the first base of a region
-is \code{start}, while \code{end} is the position just after the last base. This
-function converts them to \strong{1-based, inclusive} coordinates with
-\code{start = start + 1}, \code{end = end}, and \code{width = end - start + 1}.
+By default, BED coordinates are interpreted as \strong{0-based, half-open} and
+converted to \strong{1-based, inclusive} with \code{start = start + 1}, \code{end = end},
+and \code{width = end - start + 1}. With \code{bed_is_one_based = TRUE}, both input
+coordinates are used unchanged. With \code{bed_is_one_based = FALSE}, \code{end} must
+be strictly greater than \code{start}. With \code{TRUE}, \code{end} must be at least
+\code{start}, so a single-base interval (\code{start = end}) is valid, and \code{start} must
+be at least 1.
 
 The first three columns must be \code{chrom}, \code{start}, and \code{end}. An optional
 fourth column provides the region name; when it is absent or empty,

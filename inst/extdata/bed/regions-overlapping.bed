@@ -1,0 +1,4 @@
+# 15 bp of READ_01612 (11063-11219); overlaps overlap_right by 5 bp.
+chr7	11199	11214	overlap_left
+# 10 bp of the same fragment; deduplication favours overlap_left (15 > 10).
+chr7	11209	11219	overlap_right

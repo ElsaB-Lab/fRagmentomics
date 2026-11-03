@@ -1,0 +1,4 @@
+# 9 bp of READ_01612 (11063-11219), directly adjacent to adjacent_right.
+chr7	11199	11208	adjacent_left
+# No intervening base; the 157 bp fragment covers both, with 11 bp here.
+chr7	11208	11219	adjacent_right

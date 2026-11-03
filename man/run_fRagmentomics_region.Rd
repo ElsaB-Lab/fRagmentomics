@@ -23,13 +23,13 @@ run_fRagmentomics_region(
   verbose = FALSE,
   n_cores = 1,
   fragment_selection = "any",
-  deduplicate_regions = FALSE
+  deduplicate_regions = FALSE,
+  bed_is_one_based = FALSE
 )
 }
 \arguments{
-\item{region}{Path to a \code{.bed} or \code{.bed.gz} file. BED coordinates are
-0-based and half-open; they are converted internally to 1-based inclusive
-coordinates.}
+\item{region}{Path to a \code{.bed} or \code{.bed.gz} file. The coordinate convention
+is declared with \code{bed_is_one_based}; output is always 1-based inclusive.}
 
 \item{bam}{Path to a BAM file.}
 
@@ -96,6 +96,15 @@ All rows tied for the largest overlap are kept, including duplicate BED
 rows; ties are never broken arbitrarily. Rows with either fragment
 coordinate \code{NA} cannot be ranked and are always kept. Retained rows stay
 in their original order.}
+
+\item{bed_is_one_based}{A single non-missing logical value. \code{FALSE}
+(default) declares standard 0-based, half-open BED coordinates, converted
+by adding 1 to each start and leaving each end unchanged. \code{TRUE} declares
+1-based inclusive input, used unchanged; starts must be at least 1.
+With the default, a 1-based file is silently shifted by one base at every
+region start (end coordinates are unchanged). No automatic detection is
+attempted. With \code{FALSE}, \code{end} must be greater than \code{start}; with \code{TRUE},
+\code{end} must be at least \code{start}.}
 }
 \value{
 A \code{DataFrame} (S4Vectors) containing extracted fragment-level
@@ -120,7 +129,12 @@ reports the fragment features and the region each fragment overlaps.
 For each region, the function queries the BAM file, retrieves complete
 fragments with at least one read overlapping the region, and processes each
 fragment in parallel. Results from all regions are aggregated into a single
-data frame. Regions without any overlapping read are skipped with a warning.
+data frame. Regions without any covering read are skipped, with a single
+warning after the loop reporting the number of skipped BED rows and their
+identifiers in input order (the first ten followed by \code{...} if there are
+more). Repeated BED rows are counted separately in this warning. Regions
+emptied only by fragment selection are not considered skipped. If every
+region lacks covering reads, the warning precedes the empty-output error.
 
 A heuristic warning lists all regions wider than 10000 bp. Wide regions are
 not rejected: the threshold is only a signal that the output may aggregate

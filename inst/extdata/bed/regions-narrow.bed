@@ -1,0 +1,2 @@
+# Only READ_01612 overlaps: 10 bp is narrower than its 157 bp span, so containment is empty.
+chr7	11209	11219	narrow

@@ -6,9 +6,12 @@
 
 - **Region mode**: New `run_fRagmentomics_region()` entry point that analyzes fragments overlapping genomic regions from a BED file (`.bed` or `.bed.gz`). It returns the fragmentomic features without mutation status or VAF columns and does not require a FASTA file.
 - **Region selection**: Add `fragment_selection` (`"any"`, `"end"`, or `"contained"`), optional largest-overlap deduplication that retains ties and unevaluable QC rows, and `Nb_Regions_Overlapped` counts after selection and before deduplication (absent under `"contained"`).
+- **BED convention**: Add `bed_is_one_based` (default `FALSE`) to explicitly declare 0-based half-open or 1-based inclusive input; no automatic detection is attempted.
 
 ### OTHER CHANGES
 
+- **Skipped regions**: Report regions without covering reads in one aggregated warning, listing at most ten identifiers.
+- **Region fixtures**: Add small BEDs derived from the bundled example BAM, covering overlaps, adjacency, containment exclusion, empty regions and tied overlaps with exact regression expectations.
 - **API rename**: The mutation entry point is now `run_fRagmentomics_variant()`, with no deprecated alias.
 - **BAM extraction**: `read_bam()` now takes a `start`/`end` interval instead of a single position.
 

@@ -1,0 +1,4 @@
+# 10 bp of READ_01612 (11063-11219); a different interval from tie_right.
+chr7	11199	11209	tie_left
+# Another 10 bp of the same fragment: deduplication must retain both regions.
+chr7	11209	11219	tie_right

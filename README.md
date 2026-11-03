@@ -164,8 +164,11 @@ This requires `bcftools` to be installed and available on your `PATH` (see **Ins
 ## Region mode
 
 `run_fRagmentomics_region()` extracts fragmentomic features for fragments overlapping genomic regions instead of
-mutations. Its input is a BED file (`.bed` or `.bed.gz`) and it does not require a FASTA file. BED coordinates are
-**0-based, half-open**; they are converted internally to 1-based inclusive coordinates. The first three columns are
+mutations. Its input is a BED file (`.bed` or `.bed.gz`) and it does not require a FASTA file. Declare the convention with
+`bed_is_one_based`: `FALSE` (default) means **0-based, half-open**, converted internally to 1-based inclusive coordinates;
+`TRUE` means **1-based, inclusive**, with coordinates used unchanged and starts at least 1. With the default, a 1-based
+file is silently shifted by one base at every region start; ends are unchanged and no automatic detection is attempted.
+Both conventions require `end > start`. The first three columns are
 `chrom`, `start`, and `end`; an optional fourth column gives the region name (otherwise `region_id` is
 `chrom:start-end`).
 
@@ -179,6 +182,7 @@ df_regions <- run_fRagmentomics_region(
   region = region_file,
   bam = bam_file,
   sample_id = "cfdna-egfr-del",
+  bed_is_one_based = FALSE,
   n_cores = 1
 )
 ```
@@ -186,7 +190,8 @@ df_regions <- run_fRagmentomics_region(
 The output has the same fragment features as the variant mode, with the region columns
 `Region_Id`, `Region_Start`, `Region_End`, and `Region_Width` in place of the mutation columns. There is no `Ref`,
 `Alt`, `Input_Mutation`, `VAF`, fragment/read mutation status, or `BASE`/`BASQ` column. Regions without reads are
-skipped with a warning, and a single heuristic warning lists regions wider than 10000 bp.
+skipped with one aggregated warning giving the number of skipped BED rows and their identifiers (the first ten followed
+by `...` when there are more). A separate heuristic warning lists regions wider than 10000 bp.
 
 ---
 
